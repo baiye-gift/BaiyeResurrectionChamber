@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using TUNING;
 using UnityEngine;
+using Baiye.Resurrection.Presentation;
 namespace Baiye.Resurrection.Rescue {
  public sealed class WatcherConfig : IBuildingConfig {
   public const string ID="BaiyeWatcherRescueStation";
@@ -12,7 +13,7 @@ namespace Baiye.Resurrection.Rescue {
    go.AddOrGet<KBatchedAnimController>().animScale=WatcherInteraction.StationScale;
    go.AddOrGet<Operational>(); var s=go.AddOrGet<Storage>(); s.capacityKg=10000; s.ShouldSaveItems=true; s.showInUI=false; s.allowItemRemoval=false; s.allowUIItemRemoval=false;
    s.SetDefaultStoredItemModifiers(new List<Storage.StoredItemModifier>{Storage.StoredItemModifier.Hide,Storage.StoredItemModifier.Seal,Storage.StoredItemModifier.Insulate,Storage.StoredItemModifier.Preserve});
-   go.AddOrGet<WatcherStation>(); go.AddOrGet<WatcherControl>(); go.AddOrGet<WatcherVisual>(); go.AddOrGet<ChamberPatientVisual>(); go.AddOrGet<Notifier>();
+   go.AddOrGet<WatcherStation>(); go.AddOrGet<WatcherControl>(); go.AddOrGet<WatcherVisual>(); go.AddOrGet<ChamberPatientVisual>(); go.AddOrGet<InstrumentMarks>(); go.AddOrGet<Notifier>();
   }
   public override void DoPostConfigureComplete(GameObject go) { go.GetComponent<KBatchedAnimController>().animScale=WatcherInteraction.StationScale;go.AddOrGet<KBatchedAnimHeatPostProcessingEffect>(); }
   public override void DoPostConfigurePreview(BuildingDef def,GameObject go){go.GetComponent<KBatchedAnimController>().animScale=WatcherInteraction.StationScale;}

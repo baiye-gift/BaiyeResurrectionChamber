@@ -1,24 +1,40 @@
 using HarmonyLib;
 using Klei.AI;
+using System.Linq;
+using System.Collections.Generic;
+using TUNING;
 using UnityEngine;
 namespace Baiye.Resurrection
 {
     public sealed class ChamberMod : KMod.UserMod2
     {
-        public override void OnLoad(Harmony harmony) { ChamberStrings.Register(); Rescue.WatcherConfig.Register(); base.OnLoad(harmony); }
+        public override void OnLoad(Harmony harmony) { base.OnLoad(harmony); }
+    }
+    [HarmonyPatch(typeof(Localization), nameof(Localization.Initialize))]
+    internal static class ChamberLocalization
+    {
+        static void Postfix() { ChamberStrings.Register(); Rescue.WatcherConfig.Register(); }
     }
     [HarmonyPatch(typeof(Db), nameof(Db.Initialize))]
     internal static class ChamberRegistration
     {
         static void Postfix()
         {
-            ModUtil.AddBuildingToPlanScreen((HashedString)"Medical", ChamberStrings.ID);
-            ModUtil.AddBuildingToPlanScreen((HashedString)"Medical", Rescue.WatcherConfig.ID);
+            AddPlanBuilding(BUILDINGS.PLANORDER,ChamberStrings.ID);
+            AddPlanBuilding(BUILDINGS.PLANORDER,Rescue.WatcherConfig.ID);
             var tech=Db.Get().Techs.Get("MedicineIV");
             if(tech!=null && !tech.unlockedItemIDs.Contains(ChamberStrings.ID))tech.unlockedItemIDs.Add(ChamberStrings.ID);
             if(tech!=null && !tech.unlockedItemIDs.Contains(Rescue.WatcherConfig.ID))tech.unlockedItemIDs.Add(Rescue.WatcherConfig.ID);
             AddEffect(ChamberStrings.WeakEffect,1800,-3);
             AddEffect(ChamberStrings.SevereEffect,0,-8);
+        }
+        static void AddPlanBuilding(List<PlanScreen.PlanInfo> plans,string id)
+        {
+            var category=(HashedString)"Medical";
+            int index=plans.FindIndex(p=>p.category==category);
+            if(index<0)return;
+            var data=plans[index].buildingAndSubcategoryData;
+            if(!data.Any(p=>p.Key==id))data.Add(new KeyValuePair<string,string>(id,"uncategorized"));
         }
         static void AddEffect(string id, float duration, float penalty)
         {

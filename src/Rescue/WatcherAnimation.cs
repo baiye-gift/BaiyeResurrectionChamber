@@ -1,6 +1,19 @@
 namespace Baiye.Resurrection.Rescue {
  public enum WatcherPhase { Idle, Outbound, Returning, ReturningEmpty, DeliveringBody, OutboundFallback }
  public enum WatcherAction { None, Launch, Pickup, Unload, ChamberUnload }
+ public enum WatcherLamp { Off, Blocked, Handoff, Outbound, Return, Patient, Body, Idle }
+ public static class WatcherLampState {
+  public static WatcherLamp Select(bool power,bool blocked,WatcherPhase phase,WatcherAction action,bool patient,bool body) {
+   if(!power)return WatcherLamp.Off;
+   if(blocked)return WatcherLamp.Blocked;
+   if(phase==WatcherPhase.DeliveringBody||action==WatcherAction.ChamberUnload)return WatcherLamp.Handoff;
+   if(phase==WatcherPhase.Outbound||phase==WatcherPhase.OutboundFallback||action==WatcherAction.Launch||action==WatcherAction.Pickup)return WatcherLamp.Outbound;
+   if(phase==WatcherPhase.Returning||phase==WatcherPhase.ReturningEmpty)return WatcherLamp.Return;
+   if(patient)return WatcherLamp.Patient;
+   if(body)return WatcherLamp.Body;
+   return WatcherLamp.Idle;
+  }
+ }
  // Presentation only. Reconstructs the steady state on load; never controls custody.
  public sealed class WatcherMotionClock {
   float start,last; bool active;

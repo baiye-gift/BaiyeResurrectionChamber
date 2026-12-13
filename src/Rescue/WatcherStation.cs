@@ -30,12 +30,30 @@ namespace Baiye.Resurrection.Rescue {
   [Serialize] public bool ExitReturnEndpointHeld;
   [Serialize] public float BedEntryProgress=1;
   [Serialize] public bool BedEntryEndpointHeld=true;
-  Storage storage; Operational op; int ticket=-1; float retry,handoffRetry,alertRetry,dispatchRetry,pathRetry; string reason=""; int[] route; int routeGoal=Grid.InvalidCell,routeIndex;
+  Storage storage; Operational op; int ticket=-1; float retry,handoffRetry,alertRetry,dispatchRetry,pathRetry; string reason="",handoffReason=""; int[] route; int routeGoal=Grid.InvalidCell,routeIndex;
   static readonly Dictionary<int,WatcherStation> claims=new Dictionary<int,WatcherStation>();
   static readonly List<WatcherStation> stations=new List<WatcherStation>();
   static readonly Dictionary<int,float> lastAlerts=new Dictionary<int,float>();
-  public string Reason=>reason;
+  public string Reason=>CorpseObject!=null && !string.IsNullOrEmpty(handoffReason)
+   ? reason+"\n"+handoffReason : reason;
   public bool FlightBlocked=>Phase!=WatcherPhase.Idle && route==null && pathRetry>0;
+  public bool HandoffBlocked=>!string.IsNullOrEmpty(handoffReason);
+  public GameObject DispatchTarget=>TargetObject;
+  public GameObject ReleaseCandidate {
+   get {
+    var kind=RescueRules.SelectReleaseCandidate(Phase,LivingObject!=null,CorpseObject!=null);
+    return kind==TargetKind.Living?LivingObject:kind==TargetKind.Corpse?CorpseObject:null;
+   }
+  }
+  public string ReleaseBlockReason {
+   get {
+    if(ExitObject!=null)return ChamberStrings.T("对象正在安全释放","An object is already being released");
+    if(Phase==WatcherPhase.Idle&&LivingObject!=null&&(BedEntryProgress<1||!BedEntryEndpointHeld))return ChamberStrings.T("伤员仍在进入急救位","The patient is still entering the care slot");
+    if(Phase==WatcherPhase.Returning&&DroneCell!=Home)return ChamberStrings.T("无人机尚未返航","The drone has not returned home");
+    if(ReleaseCandidate!=null&&SafeExit()==Grid.InvalidCell)return ChamberStrings.T("出口旁没有安全地面；清理通道并检查温度与气体","No safe floor beside the exit; clear the route and check temperature and gas");
+    return ChamberStrings.T("当前没有可释放对象","No held object can be released in the current state");
+   }
+  }
   public static bool IsClaimed(GameObject go) { var id=go?.GetComponent<KPrefabID>();return id!=null && claims.TryGetValue(id.InstanceID,out var owner)&&owner!=null; }
   public GameObject CargoObject=>Cargo?.Get()?.gameObject;
   public GameObject LivingObject=>Living?.Get()?.gameObject;
@@ -59,7 +77,7 @@ namespace Baiye.Resurrection.Rescue {
    if(!Grid.IsValidCellInWorld(DroneCell,this.GetMyWorldId())) DroneCell=Home;
    Reconcile();
    var item=new StatusItem("BAIYE_WATCHER_STATE","{TITLE}","{TIP}","",StatusItem.IconType.Info,NotificationType.Neutral,false,OverlayModes.None.ID,showWorldIcon:false);
-   item.resolveStringCallback=(text,data)=>text.Replace("{TITLE}",ChamberStrings.T("守望者：","Watcher: ")+PhaseLabel()+" · "+(TargetObject?.GetProperName()??ChamberStrings.T("无目标","no target"))).Replace("{TIP}",reason+"\n"+ChamberStrings.T("急救位：","Patient: ")+(LivingObject?.GetProperName()??"—")+" · "+ChamberStrings.T("遗体位：","Body: ")+(CorpseObject?.GetProperName()??"—"));
+   item.resolveStringCallback=(text,data)=>text.Replace("{TITLE}",ChamberStrings.T("守望者：","Watcher: ")+PhaseLabel()+" · "+(TargetObject?.GetProperName()??ChamberStrings.T("无目标","no target"))).Replace("{TIP}",Reason+"\n"+ChamberStrings.T("急救位：","Patient: ")+(LivingObject?.GetProperName()??"—")+" · "+ChamberStrings.T("遗体位：","Body: ")+(CorpseObject?.GetProperName()??"—"));
    GetComponent<KSelectable>().AddStatusItem(item,this); Subscribe((int)GameHashes.QueueDestroyObject,OnDestroyed);
   }
   void Reconcile() {
@@ -190,7 +208,17 @@ namespace Baiye.Resurrection.Rescue {
     if(chamber==null||body==null||!body.HasTag(GameTags.Corpse)||!chamber.RescueInbound||chamber.Target!=body) { if(chamber!=null&&body!=null)chamber.CancelRescueReservation(body);Destination=null;Action=WatcherAction.None;Phase=body==null?WatcherPhase.ReturningEmpty:WatcherPhase.Returning;return; }
     if(!StepTo(DeliveryCell))return;
     if(Action!=WatcherAction.ChamberUnload){BeginAction(WatcherAction.ChamberUnload);return;}
-    if(RescueRules.ReturnEmptyAfterCargoDelivery(chamber.TryAcceptReservedRescueBody(body,storage))){body.GetComponent<WatcherCustody>()?.End();Cargo=null;Destination=null;Action=WatcherAction.None;Phase=WatcherPhase.ReturningEmpty;}return;
+    if(RescueRules.ReturnEmptyAfterCargoDelivery(chamber.TryAcceptReservedRescueBody(body,storage))){
+     body.GetComponent<WatcherCustody>()?.End();Cargo=null;Phase=WatcherPhase.ReturningEmpty;
+    }else{
+     if(!storage.items.Contains(body)){
+      reason=ChamberStrings.T("交接库存异常，暂停返航","Handoff inventory mismatch; return paused");return;
+     }
+     chamber.CancelRescueReservation(body);
+     handoffRetry=5;Phase=WatcherPhase.Returning;
+     reason=ChamberStrings.T("交接未成功，携原遗体返航后重试","Handoff failed; returning with the original body to retry");
+    }
+    Destination=null;DeliveryCell=Grid.InvalidCell;Action=WatcherAction.None;return;
    }
    if(Phase==WatcherPhase.OutboundFallback) {
     var fallback=FallbackSource?.Get()?.GetComponent<WatcherFallback>();var target=TargetObject;var kind=ClassifyFallback(target,fallback);
@@ -288,16 +316,27 @@ namespace Baiye.Resurrection.Rescue {
   }
   void Handoff() {
    var body=CorpseObject;if(body==null||body==ExitObject||!op.IsOperational)return;
-   if(TryBeginDelivery(body,true))return;
-   reason=ChamberStrings.T("遗体等待可达、可接收的生命重建仓","Body awaiting an accessible reconstruction chamber");
+   TryBeginDelivery(body,true);
+
   }
   bool TryBeginDelivery(GameObject body,bool parked) {
    if(body==ExitObject)return false;
+   int local=0,reachable=0;
    foreach(var chamber in UnityEngine.Object.FindObjectsOfType<ChamberProcess>()) {
-    if(chamber.GetMyWorldId()!=this.GetMyWorldId())continue;int cell=FindDeliveryCell(chamber);if(cell==Grid.InvalidCell)continue;
+    if(chamber.GetMyWorldId()!=this.GetMyWorldId())continue;
+    local++;
+    int cell=FindDeliveryCell(chamber);if(cell==Grid.InvalidCell)continue;
+    reachable++;
     if(!chamber.TryReserveRescueBody(body))continue;
+    handoffReason="";reason="";
     if(parked){Cargo=Corpse;Corpse=null;}Destination=Ref(chamber.gameObject);DeliveryCell=cell;Phase=WatcherPhase.DeliveringBody;BeginAction(WatcherAction.Launch);return true;
-   }return false;
+   }
+   switch(RescueRules.FailedHandoff(local,reachable)){
+    case HandoffBlock.NoChamber: handoffReason=ChamberStrings.T("本星体没有生命重建仓","No reconstruction chamber on this world");break;
+    case HandoffBlock.NoRoute: handoffReason=ChamberStrings.T($"本星体 {local} 座重建仓均无可达交接格",$"No reachable handoff cell at any of {local} local chambers");break;
+    default: handoffReason=ChamberStrings.T($"本星体 {local} 座重建仓中 {reachable} 座可达，均暂不可预约",$"{reachable} of {local} local chambers reachable, none available for reservation");break;
+   }
+   return false;
   }
   void OnDestroyed(object data) { var chamber=Destination?.Get()?.GetComponent<ChamberProcess>();if(chamber!=null&&CargoObject!=null)chamber.CancelRescueReservation(CargoObject);Unreserve(); }
   protected override void OnCleanUp(){Unreserve();stations.Remove(this);if(stations.Count==0){claims.Clear();lastAlerts.Clear();}base.OnCleanUp();}

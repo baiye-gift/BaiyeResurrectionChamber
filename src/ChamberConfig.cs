@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using TUNING;
 using UnityEngine;
+using Baiye.Resurrection.Presentation;
 namespace Baiye.Resurrection
 {
     public sealed class ChamberConfig : IBuildingConfig
@@ -33,7 +34,7 @@ namespace Baiye.Resurrection
             Deliver(go,stores[4],SimHashes.Polypropylene.CreateTag(),50);
             Deliver(go,stores[5],new Tag(ChamberStrings.FoodTag),200);
             go.AddOrGet<ChamberGasInput>();go.AddOrGet<MinionStorage>();
-            go.AddOrGet<ChamberProcess>();go.AddOrGet<ChamberDoctor>();go.AddOrGet<ChamberPatientReturn>();go.AddOrGet<ChamberCarry>();go.AddOrGet<ChamberPatientVisual>();go.AddOrGet<ChamberVisuals>();
+            go.AddOrGet<ChamberProcess>();go.AddOrGet<ChamberDoctor>();go.AddOrGet<ChamberPatientReturn>();go.AddOrGet<ChamberCarry>();go.AddOrGet<ChamberPatientVisual>();go.AddOrGet<ChamberVisuals>();go.AddOrGet<InstrumentMarks>();
             for(int i=0;i<ChamberControl.Count;i++)go.AddComponent<ChamberControl>().Choice=i;
             Prioritizable.AddRef(go);
             var room=go.AddOrGet<RoomTracker>();room.requiredRoomType=Db.Get().RoomTypes.Hospital.Id;

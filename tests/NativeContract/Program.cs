@@ -48,6 +48,46 @@ class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void Run()
     {
+        Test("localization refresh and plan registration use native APIs",()=>
+        {
+            var asm=typeof(ChamberProcess).Assembly;
+            Check(typeof(Localization).GetMethod("Initialize",Type.EmptyTypes)!=null,"native localization signature changed");
+            var patch=asm.GetType("Baiye.Resurrection.ChamberLocalization");
+            Check(patch!=null,"localization initialization patch missing");
+            Check(patch.GetCustomAttributes(typeof(HarmonyLib.HarmonyPatch),false).Length>0,"localization class is not a Harmony patch");
+            var refresh=patch.GetMethod("Postfix",BindingFlags.Static|BindingFlags.NonPublic);
+            var calls=Calls(refresh);
+            Check(calls.Any(m=>m.DeclaringType==typeof(ChamberStrings)&&m.Name=="Register"),"chamber strings not refreshed");
+            Check(calls.Any(m=>m.DeclaringType==typeof(Baiye.Resurrection.Rescue.WatcherConfig)&&m.Name=="Register"),"watcher strings not refreshed");
+            var localeField=typeof(Localization).GetField("sLocale",BindingFlags.Static|BindingFlags.NonPublic);
+            var oldLocale=localeField.GetValue(null);var oldCulture=System.Globalization.CultureInfo.CurrentUICulture;
+            var chamberKey="STRINGS.BUILDINGS.PREFABS."+ChamberStrings.ID.ToUpperInvariant()+".NAME";
+            var watcherKey="STRINGS.BUILDINGS.PREFABS."+Baiye.Resurrection.Rescue.WatcherConfig.ID.ToUpperInvariant()+".NAME";
+            var fallbackKey="STRINGS.CREATURES.SPECIES."+Baiye.Resurrection.Rescue.WatcherFallbackConfig.ID.ToUpperInvariant()+".NAME";
+            try {
+                System.Globalization.CultureInfo.CurrentUICulture=new System.Globalization.CultureInfo("zh-CN");
+                localeField.SetValue(null,null);refresh.Invoke(null,null);
+                Check(Strings.Get(chamberKey).String=="Life Reconstruction Chamber" && Strings.Get(watcherKey).String=="Watcher Rescue Station" && Strings.Get(fallbackKey).String=="Emergency custody capsule","default game language followed system culture");
+                var locale=new Localization.Locale(default,default,"zh_klei","");localeField.SetValue(null,locale);refresh.Invoke(null,null);
+                Check(Strings.Get(chamberKey).String=="生命重建仓" && Strings.Get(watcherKey).String=="守望者救援站" && Strings.Get(fallbackKey).String=="紧急托管舱","Chinese refresh failed");
+                locale.SetCode("en");refresh.Invoke(null,null);
+                Check(Strings.Get(chamberKey).String=="Life Reconstruction Chamber" && Strings.Get(watcherKey).String=="Watcher Rescue Station" && Strings.Get(fallbackKey).String=="Emergency custody capsule","English refresh failed");
+            } finally { localeField.SetValue(null,oldLocale);System.Globalization.CultureInfo.CurrentUICulture=oldCulture; }
+            var registration=asm.GetType("Baiye.Resurrection.ChamberRegistration");
+            var add=registration.GetMethod("AddPlanBuilding",BindingFlags.Static|BindingFlags.NonPublic);
+            Check(add!=null,"idempotent plan registration missing");
+            var category=(HashedString)"Medical";
+            var plan=new PlanScreen.PlanInfo(category,false,new List<string>());
+            var plans=new List<PlanScreen.PlanInfo>{plan};
+            var data=plan.buildingAndSubcategoryData;
+            string[] ids={ChamberStrings.ID,Baiye.Resurrection.Rescue.WatcherConfig.ID};
+            try {
+                foreach(var id in ids){add.Invoke(null,new object[]{plans,id});add.Invoke(null,new object[]{plans,id});
+                    Check(data.Count(x=>x.Key==id)==1,"repeated registration duplicated "+id);
+                    data.RemoveAll(x=>x.Key==id);add.Invoke(null,new object[]{plans,id});
+                    Check(data.Count(x=>x.Key==id)==1,"registration ignored cleared plan data "+id);}
+            } finally { data.RemoveAll(x=>ids.Contains(x.Key)); }
+        });
         Test("watcher has saveable custody, scoped protection and station",()=>
         {
             var asm=typeof(ChamberProcess).Assembly;
@@ -140,11 +180,33 @@ class Program
             var visual=typeof(ChamberProcess).Assembly.GetType("Baiye.Resurrection.Rescue.WatcherVisual");
             var sim=Calls(visual.GetMethod("Sim200ms"));var render=Calls(visual.GetMethod("RenderEveryTick"));
             Check(sim.Any(m=>m.DeclaringType.Name=="WatcherAnimation"&&m.Name=="Update"),"animation policy not wired");
+            Check(sim.Any(m=>m.DeclaringType.Name=="WatcherLampState"&&m.Name=="Select")&&sim.Any(m=>m.Name=="SetSymbolTint"),"status state is not drawn on the existing station lamp symbol");
+            Check(sim.Any(m=>m.Name=="UpdateLampMark"),"station status lacks a shape-coded mark");
             Check(sim.Any(m=>m.Name=="GetSymbolTransform")&&sim.Any(m=>m.Name=="Play"),"dock anchor or native clips not wired");
             Check(render.Any(m=>m.DeclaringType==typeof(GameClock)&&m.Name=="GetTime"),"interpolation ignores simulation clock");
             var apply=visual.GetMethod("ApplyPosition",BindingFlags.NonPublic|BindingFlags.Instance);
             Check(render.Any(m=>m==apply)&&sim.Any(m=>m==apply),"render or simulation skips interpolation reset");
             Check(Calls(apply).Any(m=>m.DeclaringType.Name=="WatcherMotionClock"&&m.Name=="Progress"),"native movement bypasses rewind-safe timing");
+        });
+        Test("watcher release control names its current object and reason",()=>
+        {
+            var asm=typeof(ChamberProcess).Assembly;
+            var control=asm.GetType("Baiye.Resurrection.Rescue.WatcherControl");
+            var station=asm.GetType("Baiye.Resurrection.Rescue.WatcherStation");
+            var label=Calls(control.GetProperty("SidescreenButtonText").GetMethod);
+            var tip=Calls(control.GetProperty("SidescreenButtonTooltip").GetMethod);
+            Check(label.Any(m=>m.Name=="get_ReleaseCandidate")&&label.Any(m=>m.Name=="get_DispatchTarget")&&label.Any(m=>m.Name=="ObjectLabel"),"release/dispatch button hides its selected person or type");
+            Check(tip.Any(m=>m.Name=="get_ReleaseBlockReason")&&tip.Any(m=>m.Name=="get_CanRelease"),"blocked release has no reason");
+            Check(station.GetProperty("ReleaseCandidate")!=null&&station.GetProperty("ReleaseBlockReason")!=null,"station does not expose the exact release candidate/blocker");
+        });
+        Test("treatment controls show emergency recovery debt and unpaid nutrition",()=>
+        {
+            var control=typeof(ChamberProcess).Assembly.GetType("Baiye.Resurrection.ChamberControl");
+            var textMethod=control.GetProperty("SidescreenButtonText").GetMethod;
+            var tipMethod=control.GetProperty("SidescreenButtonTooltip").GetMethod;
+            Check(Calls(textMethod).Any(m=>m.Name=="ExitActionText")&&Fields(control.GetMethod("ExitActionText",BindingFlags.Instance|BindingFlags.NonPublic)).Any(f=>f.Name=="RecoveryTime"),"button does not name the current emergency-discharge action/debt");
+            var tipFields=Fields(tipMethod).Select(f=>f.Name).ToArray();
+            Check(tipFields.Contains("RecoveryTime")&&tipFields.Contains("NutritionPaid")&&Calls(tipMethod).Any(m=>m.Name=="get_NutritionTarget"),"emergency warning omits remaining recovery or unpaid nutrition");
         });
         Test("watcher horizontal pose is opt-in for old chamber",()=>
         {
@@ -361,6 +423,26 @@ class Program
             {
                 case OperandType.InlineMethod:
                     try{result.Add(method.Module.ResolveMethod(BitConverter.ToInt32(bytes,i),method.DeclaringType?.GetGenericArguments(),method.IsGenericMethod?method.GetGenericArguments():null));}catch(ArgumentException){} n=4;break;
+                case OperandType.InlineSwitch:n=4+4*BitConverter.ToInt32(bytes,i);break;
+                case OperandType.InlineI8:case OperandType.InlineR:n=8;break;
+                case OperandType.InlineVar:n=2;break;
+                case OperandType.ShortInlineVar:case OperandType.ShortInlineI:case OperandType.ShortInlineBrTarget:n=1;break;
+                case OperandType.InlineNone:n=0;break;
+                default:n=4;break;
+            }
+            i+=n;
+        }
+        return result;
+    }
+    static List<FieldInfo> Fields(MethodBase method)
+    {
+        var result=new List<FieldInfo>();var bytes=method.GetMethodBody()?.GetILAsByteArray();if(bytes==null)return result;
+        for(int i=0;i<bytes.Length;)
+        {
+            short key=bytes[i++];if(key==0xfe)key=(short)(0xfe00|bytes[i++]);var op=OpCodesByValue[key];int n=0;
+            if(op.OperandType==OperandType.InlineField){try{result.Add(method.Module.ResolveField(BitConverter.ToInt32(bytes,i),method.DeclaringType?.GetGenericArguments(),method.IsGenericMethod?method.GetGenericArguments():null));}catch(ArgumentException){}n=4;}
+            else switch(op.OperandType)
+            {
                 case OperandType.InlineSwitch:n=4+4*BitConverter.ToInt32(bytes,i);break;
                 case OperandType.InlineI8:case OperandType.InlineR:n=8;break;
                 case OperandType.InlineVar:n=2;break;

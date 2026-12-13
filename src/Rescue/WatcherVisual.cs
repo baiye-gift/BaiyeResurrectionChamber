@@ -1,12 +1,13 @@
 using KSerialization;
 using UnityEngine;
+using Baiye.Resurrection.Presentation;
 namespace Baiye.Resurrection.Rescue {
  [SerializationConfig(MemberSerialization.OptIn)]
  public sealed class WatcherVisual : KMonoBehaviour,ISim200ms,IRenderEveryTick {
   GameObject drone,stationFront,droneFront,observedLiving,observedExit,manualRoot;
   KBatchedAnimController droneAnim,stationFrontAnim,droneFrontAnim;
   ChamberPatientVisual bedDisplay,cargoDisplay,exitDisplay,manualSourceDisplay;
-  string lastDrone,lastStation;int shownCell=Grid.InvalidCell;WatcherAction observedAction;
+  string lastDrone,lastStation,lastIndicator;int shownCell=Grid.InvalidCell;WatcherAction observedAction;
   Vector3 from,to;float fromScale,toScale,stationStarted,droneStarted;bool positioned;
   readonly WatcherAnimation policy=new WatcherAnimation();readonly WatcherMotionClock motion=new WatcherMotionClock();
   readonly WatcherValueClock actionClock=new WatcherValueClock(),careClock=new WatcherValueClock(),exitClock=new WatcherValueClock(),entryClock=new WatcherValueClock();
@@ -26,9 +27,58 @@ namespace Baiye.Resurrection.Rescue {
    if(observedLiving!=station.LivingObject){observedLiving=station.LivingObject;careClock.Reset(station.CareSeconds,now);entryClock.Reset(station.BedEntryProgress,now);}else{careClock.Observe(station.CareSeconds,now);entryClock.Observe(station.BedEntryProgress,now);}
    if(observedExit!=station.ExitObject){observedExit=station.ExitObject;exitClock.Reset(station.ExitProgress,now);}else exitClock.Observe(station.ExitProgress,now);
    var op=GetComponent<Operational>();
+   var indicator=WatcherLampState.Select(op!=null&&op.IsOperational,
+    station.FlightBlocked||station.HandoffBlocked,station.Phase,station.Action,
+    station.LivingObject!=null,station.CorpseObject!=null);
+   if(lastIndicator!=indicator.ToString()){
+    lastIndicator=indicator.ToString();housing.SetSymbolTint("lamp",IndicatorColor(indicator));
+   }
+   UpdateLampMark(housing,indicator);
    var state=policy.Update(new WatcherAnimation.Input(station.Phase,station.CargoObject!=null,home,op!=null&&op.IsOperational,station.LivingObject!=null,station.CareSeconds,station.FlightBlocked,station.Action,station.ExitObject!=null),now);
    if(lastStation!=state.Station){lastStation=state.Station;stationStarted=now;housing.Play(state.Station,state.StationOnce?KAnim.PlayMode.Once:KAnim.PlayMode.Loop);stationFrontAnim.Play("fg_"+state.Station,state.StationOnce?KAnim.PlayMode.Once:KAnim.PlayMode.Loop);}
    if(lastDrone!=state.Drone){lastDrone=state.Drone;droneStarted=now;droneAnim.Play(state.Drone,state.DroneOnce?KAnim.PlayMode.Once:KAnim.PlayMode.Loop);droneFrontAnim.Play("fg_"+state.Drone,state.DroneOnce?KAnim.PlayMode.Once:KAnim.PlayMode.Loop);}
+  }
+  static Color IndicatorColor(WatcherLamp state){
+   switch(state){
+    case WatcherLamp.Off:return new Color(.48f,.52f,.54f,1);
+    case WatcherLamp.Blocked:return new Color(1,.23f,.18f,1);
+    case WatcherLamp.Handoff:return new Color(.22f,.72f,1,1);
+    case WatcherLamp.Outbound:case WatcherLamp.Return:return new Color(1,.62f,.16f,1);
+    case WatcherLamp.Patient:return new Color(.24f,.95f,.42f,1);
+    case WatcherLamp.Body:return new Color(.28f,.78f,.92f,1);
+    default:return new Color(.8f,.9f,.82f,1);
+   }
+  }
+  void UpdateLampMark(KBatchedAnimController housing,WatcherLamp state){
+   var marks=GetComponent<InstrumentMarks>();if(marks==null||!marks.Begin((int)state+1))return;
+   bool dock=state==WatcherLamp.Outbound||state==WatcherLamp.Return||state==WatcherLamp.Handoff||state==WatcherLamp.Blocked;
+   bool found;var center=housing.GetSymbolTransform(dock?"drone_dock_anchor":"lamp",out found).MultiplyPoint(Vector3.zero);
+   if(found&&dock)center.y+=.28f;
+   if(!found){center=marks.Origin+new Vector3(-.265f,2.46f,0);marks.ForgetState();}
+   center.z=Grid.GetLayerZ(Grid.SceneLayer.FXFront2);float w=dock ? .034f : .018f;
+   switch(state){
+    case WatcherLamp.Blocked:
+     marks.DrawAt(center,new Color(1,.2f,.15f,1),w,-.025f,-.025f,.025f,.025f);
+     marks.DrawAt(center,new Color(1,.2f,.15f,1),w,-.025f,.025f,.025f,-.025f);
+     marks.DrawAt(center,new Color(1,.2f,.15f,1),w,-.1f,0,-.045f,0);
+     marks.DrawAt(center,new Color(1,.2f,.15f,1),w,.045f,0,.1f,0);break;
+    case WatcherLamp.Handoff:
+     marks.DrawAt(center,new Color(.28f,.8f,1,1),w,-.09f,0,.09f,0);
+     marks.DrawAt(center,new Color(.28f,.8f,1,1),w,.045f,-.03f,.09f,0,.045f,.03f);break;
+    case WatcherLamp.Outbound:
+     marks.DrawAt(center,new Color(1,.65f,.17f,1),w,-.1f,0,.1f,0);
+     marks.DrawAt(center,new Color(1,.65f,.17f,1),w,.055f,-.035f,.1f,0,.055f,.035f);break;
+    case WatcherLamp.Return:
+     marks.DrawAt(center,new Color(1,.65f,.17f,1),w,.1f,0,-.1f,0);
+     marks.DrawAt(center,new Color(1,.65f,.17f,1),w,-.055f,-.035f,-.1f,0,-.055f,.035f);break;
+    case WatcherLamp.Patient:
+     marks.DrawAt(center,new Color(.25f,1,.45f,1),w,-.04f,0,.04f,0);
+     marks.DrawAt(center,new Color(.25f,1,.45f,1),w,0,-.04f,0,.04f);break;
+    case WatcherLamp.Body:
+     marks.DrawAt(center,new Color(.3f,.82f,1,1),w,-.035f,-.035f,.035f,-.035f,.035f,.035f,-.035f,.035f,-.035f,-.035f);break;
+    case WatcherLamp.Off:
+     marks.DrawAt(center,new Color(.58f,.6f,.6f,1),w,-.06f,0,-.02f,0,.02f,0,.06f,0);break;
+   }
   }
   public void RenderEveryTick(float dt){
    if(drone==null||!positioned)return;float now=GameClock.Instance.GetTime();ApplyPosition(now);

@@ -8,8 +8,9 @@ namespace Baiye.Resurrection
             if(releasing&&!patientPresent)return "release";
             if(!patientPresent)return "idle";
             if(!operational)return "paused";
-            if(stage==TreatmentStage.Rebuilding)return !blocked&&recentlyPaid?"reconstruct":"paused";
-            if(stage==TreatmentStage.Recovering)return !blocked&&recentlyPaid?"recover":"alarm";
+            if(blocked)return "alarm";
+            if(stage==TreatmentStage.Rebuilding)return recentlyPaid?"reconstruct":"paused";
+            if(stage==TreatmentStage.Recovering)return recentlyPaid?"recover":"alarm";
             return "loaded";
         }
     }

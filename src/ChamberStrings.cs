@@ -1,4 +1,3 @@
-using System.Globalization;
 namespace Baiye.Resurrection
 {
     public static class ChamberStrings
@@ -6,7 +5,7 @@ namespace Baiye.Resurrection
         public const string ID = "BaiyeLifeReconstructionChamber";
         public const string FoodTag = "BaiyeRecoveryFood", WeakEffect = "BaiyeRecoveryWeakness", SevereEffect = "BaiyeRecoveryDebt";
         public static readonly HashedString AttentionPort = "BaiyeMedicalAttention";
-        public static bool Chinese => Localization.GetLocale()?.Code.StartsWith("zh") ?? CultureInfo.CurrentUICulture.Name.StartsWith("zh");
+        public static bool Chinese => (Localization.GetLocale()?.Code ?? Localization.DEFAULT_LANGUAGE_CODE).StartsWith("zh",System.StringComparison.OrdinalIgnoreCase);
         public static string T(string zh, string en) => Chinese ? zh : en;
         public static string StageName(TreatmentStage stage)
         {

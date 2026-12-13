@@ -3,13 +3,19 @@ using System.Collections.Generic;
 namespace Baiye.Resurrection.Rescue {
  public enum TargetKind { None, Living, Corpse }
  public enum CargoHomeDecision { Unload, Hold, DeliverCargo }
+ public enum HandoffBlock { NoChamber, NoRoute, Unavailable }
  public static class RescueRules {
+  public static HandoffBlock FailedHandoff(int local,int reachable) =>
+   local==0 ? HandoffBlock.NoChamber : reachable==0 ? HandoffBlock.NoRoute : HandoffBlock.Unavailable;
   public static TargetKind Classify(bool standard,bool incapacitated,bool suffocating,bool dying,bool corpse,bool pendingDeath) {
    if (!standard) return TargetKind.None;
    if (corpse) return TargetKind.Corpse;
    return !dying && !pendingDeath && (incapacitated || suffocating) ? TargetKind.Living : TargetKind.None;
   }
   public static TargetKind ClassifyEscrow(bool verified,bool standard,bool dying,bool corpse,bool pendingDeath) => !verified || !standard ? TargetKind.None : corpse ? TargetKind.Corpse : dying || pendingDeath ? TargetKind.None : TargetKind.Living;
+  public static TargetKind SelectReleaseCandidate(WatcherPhase phase,bool living,bool corpse) =>
+   phase==WatcherPhase.Returning ? (corpse?TargetKind.Corpse:TargetKind.None) :
+   phase==WatcherPhase.Idle ? (living?TargetKind.Living:corpse?TargetKind.Corpse:TargetKind.None) : TargetKind.None;
   public static CargoHomeDecision DecideCargoAtHome(bool cargoCorpse,bool corpseSlotFull,bool deliveryAttemptAllowed) => !cargoCorpse || !corpseSlotFull ? CargoHomeDecision.Unload : deliveryAttemptAllowed ? CargoHomeDecision.DeliverCargo : CargoHomeDecision.Hold;
   public static bool ReturnEmptyAfterCargoDelivery(bool completed) => completed;
   public static bool CanClaim(bool storage,bool chamber,bool rescue) => !storage && !chamber && !rescue;

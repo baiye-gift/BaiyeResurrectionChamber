@@ -4,6 +4,15 @@ class Program {
  static int count;
  static void Check(bool value,string name) { count++; if(!value) throw new Exception(name); }
  static void Escrow() {
+  Check(RescueRules.FailedHandoff(0,0)==HandoffBlock.NoChamber,"no local chamber");
+  Check(RescueRules.FailedHandoff(2,0)==HandoffBlock.NoRoute,"all local chambers blocked");
+  Check(RescueRules.FailedHandoff(3,1)==HandoffBlock.Unavailable,"reachable chamber unavailable");
+  Check(RescueRules.SelectReleaseCandidate(WatcherPhase.Idle,true,true)==TargetKind.Living,"idle release prioritizes injured patient when both slots are occupied");
+  Check(RescueRules.SelectReleaseCandidate(WatcherPhase.Returning,true,true)==TargetKind.Corpse,"loaded return releases parked corpse rather than patient");
+  Check(RescueRules.SelectReleaseCandidate(WatcherPhase.Outbound,true,true)==TargetKind.None,"outbound button cancels dispatch instead of releasing an object");
+  Check(RescueRules.SelectReleaseCandidate(WatcherPhase.Idle,true,true)==TargetKind.Living,"idle release prioritizes the injured patient when both slots are occupied");
+  Check(RescueRules.SelectReleaseCandidate(WatcherPhase.Returning,true,true)==TargetKind.Corpse,"loaded return releases the parked body, not the patient");
+  Check(RescueRules.SelectReleaseCandidate(WatcherPhase.Outbound,true,true)==TargetKind.None,"outbound control cancels dispatch instead of releasing a parked object");
   Check(RescueRules.ClassifyEscrow(true,true,false,false,false)==TargetKind.Living,"suffocation-only patient remains eligible after breathing tag removed at selection");
   Check(RescueRules.ClassifyEscrow(true,true,false,false,false)==TargetKind.Living,"same stored patient remains eligible at pickup after reload");
   Check(RescueRules.ClassifyEscrow(false,true,false,false,false)==TargetKind.None,"no custody means no escrow classification");

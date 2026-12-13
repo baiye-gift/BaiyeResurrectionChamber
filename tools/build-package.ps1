@@ -24,7 +24,7 @@ foreach($assetName in @('baiye_reconstruction','baiye_watcher_station','baiye_wa
 Copy-Item -LiteralPath (Join-Path $root 'preview.png') -Destination $package -Force
 $docsOut=Join-Path $package 'docs'
 New-Item -ItemType Directory -Path $docsOut -Force | Out-Null
-foreach($name in @('watcher-game-acceptance.md','watcher-animation-guide.md','watcher-interaction-review.md')){
+foreach($name in @('watcher-game-acceptance.md','watcher-animation-guide.md','watcher-interaction-review.md','registration-review-0.2.4.md')){
     Copy-Item -LiteralPath (Join-Path $root ('docs/'+$name)) -Destination $docsOut -Force
 }
 $previewOut=Join-Path $package 'preview'

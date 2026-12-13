@@ -38,6 +38,14 @@ static class AnimationChecks {
   Assert(motion.Progress(10)==1,"rewound paused clock remains snapped");
   motion.Begin(10);Assert(Math.Abs(motion.Progress(10.1f)-.5f)<.001f,"new movement after rewind interpolates normally");
   var reset=new WatcherAnimation();Assert(reset.Update(loaded,50).Drone=="loaded","reload starts from current state");
+  Assert(WatcherLampState.Select(false,false,WatcherPhase.Idle,WatcherAction.None,false,false)==WatcherLamp.Off,"lamp marks power loss");
+  Assert(WatcherLampState.Select(true,true,WatcherPhase.Returning,WatcherAction.None,false,true)==WatcherLamp.Blocked,"lamp prioritizes blocked route");
+  Assert(WatcherLampState.Select(true,false,WatcherPhase.DeliveringBody,WatcherAction.ChamberUnload,false,true)==WatcherLamp.Handoff,"lamp marks corpse handoff");
+  Assert(WatcherLampState.Select(true,false,WatcherPhase.OutboundFallback,WatcherAction.Launch,false,false)==WatcherLamp.Outbound,"lamp marks outbound sortie");
+  Assert(WatcherLampState.Select(true,false,WatcherPhase.Returning,WatcherAction.None,false,true)==WatcherLamp.Return,"lamp distinguishes the reverse return direction");
+  Assert(WatcherLampState.Select(true,false,WatcherPhase.Idle,WatcherAction.None,true,true)==WatcherLamp.Patient,"lamp prioritizes the occupied patient slot");
+  Assert(WatcherLampState.Select(true,false,WatcherPhase.Idle,WatcherAction.None,false,true)==WatcherLamp.Body,"lamp marks a parked body");
+  Assert(WatcherLampState.Select(true,false,WatcherPhase.Idle,WatcherAction.None,false,false)==WatcherLamp.Idle,"lamp marks ready idle state");
   var cancelled=new WatcherAnimation.Input(WatcherPhase.ReturningEmpty,false,false,false,false,0);
   Assert(a.Update(cancelled,6.3f).Drone=="working_loop","cancel clears stale cues");
   var handoff=new WatcherAnimation();
