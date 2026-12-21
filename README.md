@@ -1,5 +1,7 @@
 # 守望者救援与生命重建
 
+0.2.6 · 统一治疗耗材、仓内库存与补货目标的质量显示，食品热量按整数显示，优化百科功率单位。 本版仅调整显示。
+
 《缺氧》独立模组，当前版本 **0.2.5 开发测试版**。同一个 Mod 包含守望者救援站与生命重建仓，沿用原复活仓的建筑、程序集和病人存档标识。
 
 **状态：已通过编译、逻辑与原生托管契约检查，以及默认人物外观的离线动画审核；尚未完成游戏内验收。请先使用备份或独立测试存档。**
@@ -33,7 +35,7 @@
 
 ## 下载与安装
 
-1. 在 [GitHub Releases](https://github.com/baiye-gift/BaiyeResurrectionChamber/releases) 下载 `BaiyeResurrectionChamber-0.2.5.zip`。
+1. 在 [GitHub Releases](https://github.com/baiye-gift/BaiyeResurrectionChamber/releases) 下载 `BaiyeResurrectionChamber-0.2.6.zip`。
 2. 退出游戏，将压缩包内整个 `BaiyeResurrectionChamber` 文件夹放到文档目录的 `Klei/OxygenNotIncluded/mods/local/`。
 3. 在模组页启用“守望者救援与生命重建”并重启游戏。
 

@@ -81,9 +81,9 @@ namespace Baiye.Resurrection
             Status("STATE",()=>StateTitle()+" · "+(PatientName??TargetName),()=>Block);
             Status("BLOCK",()=>Block==""?ChamberStrings.T("条件满足","Requirements met"):Block,()=>SupplyDetails());
             Status("PROGRESS",()=>ChamberStrings.T("重建 / 康复：","Rebuild / recovery: ")+Model.RebuildTime.ToString("0")+"/1800 s · "+Model.RecoveryTime.ToString("0")+"/3000 s",()=>ChamberStrings.T("营养已付：","Nutrition paid: ")+Model.NutritionPaid.ToString("0")+"/"+Model.NutritionTarget.ToString("0")+" kcal");
-            Status("DOCTOR",()=>Sequence.DischargeAuthorized?ChamberStrings.T("出仓检查完成，等待搬运","Discharge approved; awaiting transport"):Model.NeedsDoctor?ChamberStrings.T("医生检查剩余：","Examination remaining: ")+Model.DoctorRemaining.ToString("0.0")+" s":ChamberStrings.T("自动阶段，无需医生驻守","Automatic stage; no attending doctor"),()=>ChamberStrings.T("医生遵守工作、睡眠与吃饭安排。离岗与换班保留检查和液面进度；自动治疗无需驻守。","Examinations respect work, sleep and meal schedules. Exam and fluid progress survives interruptions; automatic treatment needs no attending doctor."));
+            Status("DOCTOR",()=>Sequence.DischargeAuthorized?ChamberStrings.T("出仓检查完成，等待搬运","Discharge approved; awaiting transport"):Model.NeedsDoctor?ChamberStrings.T("医生检查剩余：","Examination remaining: ")+Model.DoctorRemaining.ToString("0.#")+" s":ChamberStrings.T("自动阶段，无需医生驻守","Automatic stage; no attending doctor"),()=>ChamberStrings.T("医生遵守工作、睡眠与吃饭安排。离岗与换班保留检查和液面进度；自动治疗无需驻守。","Examinations respect work, sleep and meal schedules. Exam and fluid progress survives interruptions; automatic treatment needs no attending doctor."));
             Status("POD",()=>ChamberStrings.T("舱门 / 治疗液：","Door / treatment fluid: ")+(Sequence.Door*100).ToString("0")+"% / "+(Sequence.Fluid*100).ToString("0")+"%",()=>ChamberStrings.T("0% 舱门表示完全打开；治疗液为仓内循环，无需液体排出口。","Door 0% is fully open. Treatment fluid circulates internally; no liquid output is required."));
-            Status("STOCK",()=>ChamberStrings.T("水 / 氧 / 营养：","Water / O2 / food: ")+Water.ToString("0.0")+" kg · "+Oxygen.ToString("0.0")+" kg · "+FoodKcal.ToString("0")+" kcal",()=>ChamberStrings.T("费用倍数：","Cost multiplier: ")+Model.Multiplier.ToString("0.0")+ChamberStrings.T("；空仓前可移除未用物资。错误管道物质不计入治疗。","; wrong pipe elements do not count as supplies."));
+            Status("STOCK",()=>ChamberStrings.T("水 / 氧 / 营养：","Water / O2 / food: ")+BaiyeUnits.Mass(Water)+" · "+BaiyeUnits.Mass(Oxygen)+" · "+FoodKcal.ToString("0")+" kcal",()=>ChamberStrings.T("费用倍数：","Cost multiplier: ")+Model.Multiplier.ToString("0.##")+ChamberStrings.T("；空仓前可移除未用物资。错误管道物质不计入治疗。","; wrong pipe elements do not count as supplies."));
             Status("FOOD",FoodDeliveryStatus,FoodDetails);
             Status("METAL",()=>MaterialDeliveryStatus(0),()=>MaterialDeliveryDetails(0));
             Status("PLASTIC",()=>MaterialDeliveryStatus(1),()=>MaterialDeliveryDetails(1));
@@ -102,7 +102,7 @@ namespace Baiye.Resurrection
         string SupplyDetails()
         {
             var need=RequiredSupplies();
-            string line(string zh,string en,double have,double required,string unit)=>ChamberStrings.T(zh,en)+": "+have.ToString("0.###")+" / "+required.ToString("0.###")+" "+unit;
+            string line(string zh,string en,double have,double required,string unit)=>ChamberStrings.T(zh,en)+": "+(unit=="kg" ? BaiyeUnits.Mass(have)+" / "+BaiyeUnits.Mass(required) : have.ToString("0")+" / "+required.ToString("0")+" "+unit);
             return ChamberStrings.T("现有 / 本阶段最低需求：\n","Available / minimum for this stage:\n")+
                 string.Join("\n",new[]{line("氧气","Oxygen",Oxygen,need.Oxygen,"kg"),line("水","Water",Water,need.Water,"kg"),line("精炼金属","Refined metal",Metal,need.Metal,"kg"),line("塑料","Plastic",Plastic,need.Plastic,"kg"),line("品质 ≥ +2 营养食品","Quality ≥ +2 food",FoodKcal,need.Nutrition,"kcal")})+
                 ChamberStrings.T("\n氧气必须从气体输入口输送；周围空气不计入储备。水使用液体输入口；固体和营养食品由复制人搬运。","\nSupply oxygen through the gas input; surrounding air does not count. Water uses the liquid input; duplicants deliver solids and food.");
@@ -325,8 +325,8 @@ namespace Baiye.Resurrection
             if(!list.InProgress)return ChamberStrings.T("补货任务已提交，等待领取","Refill task submitted; awaiting assignment");
             return ChamberStrings.T("正在配送","Delivery in progress");
         }
-        string MaterialDeliveryStatus(int index)=>ChamberStrings.T(index==0?"精炼金属：":"塑料：",index==0?"Refined metal: ":"Plastic: ")+MaterialMass(index).ToString("0.###")+" / "+materialPlans[index].TargetKg.ToString("0.###")+" kg · "+MaterialDeliveryState(index);
-        string MaterialDeliveryDetails(int index)=>MaterialDeliveryStatus(index)+ChamberStrings.T("\n数值为舱内库存 / 当前补货目标：启动前备齐整份耗材，重建期间目标随剩余治疗需求下降。基地库存需复制人搬入。任务已提交不代表已有复制人领取。","\nChamber stock / current refill target: prepare the full startup bill, then reduce the target with remaining reconstruction needs. Colony stock must be delivered. A submitted task is not an assigned task.")+ChamberStrings.T("\n材料仓总重 / 容量：","\nMaterial storage mass / capacity: ")+stores[index+3].ExactMassStored().ToString("0.###")+" / "+stores[index+3].capacityKg.ToString("0.###")+" kg"+ChamberStrings.T("\n搬运遵守工作日程、优先级与寻路；日志中的候选来源量不保证可达。","\nDelivery respects work schedules, priorities and paths; candidate source mass in the log does not guarantee reachability.");
+        string MaterialDeliveryStatus(int index)=>ChamberStrings.T(index==0?"精炼金属：":"塑料：",index==0?"Refined metal: ":"Plastic: ")+BaiyeUnits.Mass(MaterialMass(index))+" / "+BaiyeUnits.Mass(materialPlans[index].TargetKg)+" · "+MaterialDeliveryState(index);
+        string MaterialDeliveryDetails(int index)=>MaterialDeliveryStatus(index)+ChamberStrings.T("\n数值为舱内库存 / 当前补货目标：启动前备齐整份耗材，重建期间目标随剩余治疗需求下降。基地库存需复制人搬入。任务已提交不代表已有复制人领取。","\nChamber stock / current refill target: prepare the full startup bill, then reduce the target with remaining reconstruction needs. Colony stock must be delivered. A submitted task is not an assigned task.")+ChamberStrings.T("\n材料仓总重 / 容量：","\nMaterial storage mass / capacity: ")+BaiyeUnits.Mass(stores[index+3].ExactMassStored())+" / "+BaiyeUnits.Mass(stores[index+3].capacityKg)+ChamberStrings.T("\n搬运遵守工作日程、优先级与寻路；日志中的候选来源量不保证可达。","\nDelivery respects work schedules, priorities and paths; candidate source mass in the log does not guarantee reachability.");
         void LogMaterialDelivery(int index,string action)
         {
             var delivery=index<deliveries.Length?deliveries[index]:null;var task=delivery?.DebugFetchList;var plan=materialPlans[index];
@@ -377,7 +377,7 @@ namespace Baiye.Resurrection
             return ChamberStrings.T("等待复制人领取食品配送任务","Awaiting nutrition delivery assignment");
         }
         string FoodDetails()=>ChamberStrings.T("有效营养 / 当前储备目标：","Valid nutrition / current reserve target: ")+FoodKcal.ToString("0")+" / "+foodPlan.TargetKcal.ToString("0")+" kcal"+
-            ChamberStrings.T("\n食品仓总重 / 容量：","\nFood storage mass / capacity: ")+stores[5].ExactMassStored().ToString("0.###")+" / "+stores[5].capacityKg.ToString("0.###")+" kg"+
+            ChamberStrings.T("\n食品仓总重 / 容量：","\nFood storage mass / capacity: ")+BaiyeUnits.Mass(stores[5].ExactMassStored())+" / "+BaiyeUnits.Mass(stores[5].capacityKg)+
             ChamberStrings.T("\n仅品质 ≥ +2 的有效食品计入营养。食品仍按环境条件腐败；失效物品移出仓内，不返还营养。按启动储备分批补货；康复后段只补未付营养。等待领取时检查搬运优先级、道路和来源储箱优先级。","\nOnly valid quality ≥ +2 food counts. Food still rots under ambient conditions; invalid items leave storage without refund. Refill in startup-reserve batches, capped by unpaid recovery nutrition. Check hauling priority, paths and source storage priority if unassigned.");
         public bool DoctorFinished()
         {
