@@ -46,3 +46,7 @@
 包内 `preview/watcher-station-final.png` 是实际动画资源导出；`watcher-human-cycle.gif` 展示生产代码与原版默认人物资源的离线动作预览，另有镜像、手动释放及受阻返床预览。它们不是游戏截图或运行录像，也不能证明所有服饰、遮挡与 Unity 调度正确。
 
 人物交互独立审核见 `docs/watcher-interaction-review.md`；测试存档检查步骤见 `docs/watcher-game-acceptance.md`。安装包仅含本模组 DLL、原创建筑动画、说明及预览，不含游戏 DLL。
+
+## 许可
+
+白楪（baiye-gift）的原创内容采用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE) 源码可用许可。再分发和衍生作品须保留第 2 条对 Anthropic 等主体的授权限制。游戏资源及第三方内容沿用各自的许可条款。
